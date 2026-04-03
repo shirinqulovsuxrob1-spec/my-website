@@ -20,7 +20,7 @@
             background-color: var(--bg-dark);
             color: var(--text-white);
             margin: 0;
-            
+            padding: 20px;
         }
 
         .container { max-width: 1200px; margin: auto; }
@@ -104,7 +104,6 @@
             margin-bottom: 15px;
         }
 
-        /* --- MUVAFFAQIYATLI SAQLANDI BILDIRISHNOMASI --- */
         #toast {
             position: fixed;
             top: 20px;
@@ -192,37 +191,37 @@
     </div>
 </div>
 
-<script>
-    let db = JSON.parse(localStorage.getItem('boss_db')) || { inventory: {}, sales: [] };
+<script type="module">
+    // Firebase bog'lash
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
-    function showToast() {
-        const toast = document.getElementById('toast');
-        toast.style.display = 'block';
-        setTimeout(() => {
-            toast.style.display = 'none';
-        }, 2000);
+    const firebaseConfig = {
+        databaseURL: "https://booss-5640e-default-rtdb.firebaseio.com"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const database = getDatabase(app);
+    const dbRef = ref(database, 'boss_db');
+
+    let db = { inventory: {}, sales: [] };
+
+    // Ma'lumotlarni Firebase'dan real vaqtda olish
+    onValue(dbRef, (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+            db = data;
+            refreshUI();
+        }
+    });
+
+    window.saveData = function() {
+        set(dbRef, db).then(() => {
+            showToast();
+        });
     }
 
-    function saveData() {
-        localStorage.setItem('boss_db', JSON.stringify(db));
-        refreshUI();
-        
-        document.getElementById('loader').style.visibility = 'visible';
-        
-        setTimeout(() => {
-            document.getElementById('loader').style.visibility = 'hidden';
-            showToast(); // Muvaffaqiyatli saqlandi xabarini ko'rsatish
-        }, 4000);
-    }
-
-    function switchTab(e, id) {
-        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-        document.getElementById(id).classList.add('active');
-        e.currentTarget.classList.add('active');
-    }
-
-    function addStock() {
+    window.addStock = function() {
         const name = document.getElementById('in-name').value.trim().toUpperCase();
         const qty = parseFloat(document.getElementById('in-qty').value);
         const unit = document.getElementById('in-unit').value;
@@ -238,24 +237,25 @@
         document.querySelectorAll('#ombor-tab input').forEach(i => i.value = "");
     }
 
-    function makeSale() {
+    window.makeSale = function() {
         const name = document.getElementById('sale-name-select').value;
         const qty = parseFloat(document.getElementById('sale-qty').value);
         const price = parseFloat(document.getElementById('sale-price').value);
 
-        if(!name || isNaN(qty) || db.inventory[name].qty < qty) return alert("Omborda yetarli emas!");
+        if(!name || isNaN(qty) || !db.inventory[name] || db.inventory[name].qty < qty) return alert("Omborda yetarli emas!");
 
         const profit = (price - db.inventory[name].buyPrice) * qty;
         const total = price * qty;
         
         db.inventory[name].qty -= qty;
+        if(!db.sales) db.sales = [];
         db.sales.unshift({ name, qty, unit: db.inventory[name].unit, total, profit, date: new Date().toISOString() });
 
         saveData();
         document.querySelectorAll('#savdo-tab input').forEach(i => i.value = "");
     }
 
-    function refreshUI() {
+    window.refreshUI = function() {
         const now = new Date();
         let dayP = 0, monthP = 0, stockV = 0;
 
@@ -273,26 +273,38 @@
 
         const slBody = document.getElementById('sales-list');
         slBody.innerHTML = "";
-        db.sales.forEach(s => {
-            const d = new Date(s.date);
-            if(d.toDateString() === now.toDateString()) dayP += s.profit;
-            if(d.getMonth() === now.getMonth()) monthP += s.profit;
-            slBody.innerHTML += `<tr><td>${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}</td><td>${s.name}</td><td>${s.total.toLocaleString()}</td><td style="color:var(--success)">+${s.profit.toLocaleString()}</td></tr>`;
-        });
+        if(db.sales) {
+            db.sales.forEach(s => {
+                const d = new Date(s.date);
+                if(d.toDateString() === now.toDateString()) dayP += s.profit;
+                if(d.getMonth() === now.getMonth()) monthP += s.profit;
+                slBody.innerHTML += `<tr><td>${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}</td><td>${s.name}</td><td>${s.total.toLocaleString()}</td><td style="color:var(--success)">+${s.profit.toLocaleString()}</td></tr>`;
+            });
+        }
 
         document.getElementById('day-p').innerText = dayP.toLocaleString() + " so'm";
         document.getElementById('month-p').innerText = monthP.toLocaleString() + " so'm";
         document.getElementById('stock-v').innerText = stockV.toLocaleString() + " so'm";
     }
 
-    function resetSystem() {
+    window.switchTab = function(e, id) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        e.currentTarget.classList.add('active');
+    }
+
+    window.resetSystem = function() {
         if(confirm("Barcha ma'lumotlar o'chadi! Rozimisiz?")) {
-            localStorage.clear();
-            location.reload();
+            set(dbRef, { inventory: {}, sales: [] });
         }
     }
 
-    refreshUI();
+    function showToast() {
+        const toast = document.getElementById('toast');
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 2000);
+    }
 </script>
 
 </body>
